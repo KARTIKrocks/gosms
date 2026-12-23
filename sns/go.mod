@@ -3,7 +3,7 @@ module github.com/KARTIKrocks/gosms/sns
 go 1.27
 
 require (
-	github.com/KARTIKrocks/gosms v0.3.0
+	github.com/KARTIKrocks/gosms v0.3.1
 	github.com/aws/aws-sdk-go-v2 v1.51.1
 	github.com/aws/aws-sdk-go-v2/config v1.34.2
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.2
