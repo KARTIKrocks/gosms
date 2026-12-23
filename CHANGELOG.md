@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-23
+
+### Security
+
+- **msg91:** `SendOTP`, `VerifyOTP` and `ResendOTP` no longer print the phone number or code when a request fails to build or send. The MSG91 OTP API takes both as query parameters, so they ended up in the error message, and from there in application logs. The query is now cut from `url.Error.URL`, and a cause that repeats either value (possible with a custom `HTTPClient` transport) has its message hidden. `errors.Is` and `errors.As` still reach the original cause, which is not redacted, so don't log it separately. If you logged these errors with an earlier version, check those logs.
+
+### Changed
+
+- **sns:** updated AWS SDK dependencies: `aws-sdk-go-v2` v1.46.0 → v1.51.1, `config` v1.33.3 → v1.34.2, `credentials` v1.20.3 → v1.22.2, `service/sns` v1.46.0 → v1.50.2.
+- CI now scans every module with `govulncheck`, using tool versions shared through `common.mk`.
+
+### Added
+
+- Documentation website at <https://kartikrocks.github.io/gosms/>, a rewritten README and a `SECURITY.md` policy.
+
 ## [0.3.0] - 2026-09-08
 
 ### Changed
