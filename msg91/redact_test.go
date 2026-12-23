@@ -77,3 +77,36 @@ func TestOTPErrorsDoNotLeakQuery(t *testing.T) {
 		}
 	}
 }
+
+// nestingTransport fails like a custom transport that makes its own request:
+// its error carries the full URL a second time, inside the cause.
+type nestingTransport struct{}
+
+func (nestingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return nil, &url.Error{Op: "Post", URL: r.URL.String(), Err: context.DeadlineExceeded}
+}
+
+// TestOTPErrorsDoNotLeakThroughCause checks that a cause repeating the URL is
+// not printed, while the caller can still inspect it.
+func TestOTPErrorsDoNotLeakThroughCause(t *testing.T) {
+	p, err := NewProvider(Config{AuthKey: "key", HTTPClient: &http.Client{Transport: nestingTransport{}}})
+	if err != nil {
+		t.Fatalf("NewProvider: %v", err)
+	}
+
+	_, err = p.VerifyOTP(t.Context(), "+919812345678", "482913")
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	for _, secret := range []string{"919812345678", "482913"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("error leaks %q: %v", secret, err)
+		}
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("errors.Is(DeadlineExceeded) = false: %v", err)
+	}
+	if urlErr, ok := errors.AsType[*url.Error](err); !ok || !urlErr.Timeout() {
+		t.Errorf("Timeout() is lost: %v", err)
+	}
+}

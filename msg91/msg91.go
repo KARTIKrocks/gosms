@@ -420,17 +420,39 @@ func otpVarsBody(vars map[string]string) (io.Reader, string, error) {
 	return bytes.NewReader(b), "application/json", nil
 }
 
-// redactQuery strips the query string from the URL carried by a *url.Error.
-// The MSG91 OTP API takes the phone number and the code as query parameters,
-// and net/http puts the whole URL in its error messages, which would otherwise
-// end up in callers' logs. The wrapped cause is kept, so errors.Is still works.
+// redactQuery keeps the phone number and the code, which the MSG91 OTP API
+// takes as query parameters, out of the message of a *url.Error. It cuts the
+// query from the URL, and hides the cause's message if that repeats either
+// value, as an error from a custom transport can. The cause is still wrapped,
+// so errors.Is and errors.As reach it, unredacted.
 func redactQuery(err error) error {
 	urlErr, ok := errors.AsType[*url.Error](err)
 	if !ok {
 		return err
 	}
-	endpoint, _, _ := strings.Cut(urlErr.URL, "?")
-	return &url.Error{Op: urlErr.Op, URL: endpoint, Err: urlErr.Err}
+	endpoint, rawQuery, _ := strings.Cut(urlErr.URL, "?")
+	cause := urlErr.Err
+	query, _ := url.ParseQuery(rawQuery)
+	for _, secret := range []string{query.Get("mobile"), query.Get("otp")} {
+		if secret != "" && strings.Contains(cause.Error(), secret) {
+			cause = hiddenError{cause}
+			break
+		}
+	}
+	return &url.Error{Op: urlErr.Op, URL: endpoint, Err: cause}
+}
+
+// hiddenError wraps an error without printing its message.
+type hiddenError struct{ err error }
+
+func (e hiddenError) Error() string { return "cause hidden: it repeats the request query" }
+
+func (e hiddenError) Unwrap() error { return e.err }
+
+// Timeout keeps (*url.Error).Timeout working, which does not unwrap.
+func (e hiddenError) Timeout() bool {
+	t, ok := e.err.(interface{ Timeout() bool })
+	return ok && t.Timeout()
 }
 
 // doOTPRequest executes a POST against an MSG91 OTP endpoint and decodes

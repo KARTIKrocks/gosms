@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **msg91:** `SendOTP`, `VerifyOTP` and `ResendOTP` errors no longer include the request's query string. The MSG91 OTP API takes the phone number and the code as query parameters, so a network or request-building failure put both into the error message, and from there into application logs. The error still unwraps to `*url.Error` and to the underlying cause, but `url.Error.URL` now stops before the `?`. If you logged these errors with an earlier version, check those logs for phone numbers and codes.
+- **msg91:** `SendOTP`, `VerifyOTP` and `ResendOTP` no longer print the phone number or code when a request fails to build or send. The MSG91 OTP API takes both as query parameters, so they ended up in the error message, and from there in application logs. The query is now cut from `url.Error.URL`, and a cause that repeats either value (possible with a custom `HTTPClient` transport) has its message hidden. `errors.Is` and `errors.As` still reach the original cause, which is not redacted, so don't log it separately. If you logged these errors with an earlier version, check those logs.
 
 ### Changed
 
