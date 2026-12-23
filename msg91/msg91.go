@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -419,6 +420,19 @@ func otpVarsBody(vars map[string]string) (io.Reader, string, error) {
 	return bytes.NewReader(b), "application/json", nil
 }
 
+// redactQuery strips the query string from the URL carried by a *url.Error.
+// The MSG91 OTP API takes the phone number and the code as query parameters,
+// and net/http puts the whole URL in its error messages, which would otherwise
+// end up in callers' logs. The wrapped cause is kept, so errors.Is still works.
+func redactQuery(err error) error {
+	urlErr, ok := errors.AsType[*url.Error](err)
+	if !ok {
+		return err
+	}
+	endpoint, _, _ := strings.Cut(urlErr.URL, "?")
+	return &url.Error{Op: urlErr.Op, URL: endpoint, Err: urlErr.Err}
+}
+
 // doOTPRequest executes a POST against an MSG91 OTP endpoint and decodes
 // the JSON envelope. Transport-level and decode errors are wrapped with
 // gosms sentinel errors; callers interpret the HTTP status and otpResp.Type
@@ -426,7 +440,7 @@ func otpVarsBody(vars map[string]string) (io.Reader, string, error) {
 func (p *Provider) doOTPRequest(ctx context.Context, endpoint string, body io.Reader, contentType string) (*otpResponse, int, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, redactQuery(err)
 	}
 	httpReq.Header.Set("authkey", p.config.AuthKey)
 	if contentType != "" {
@@ -435,7 +449,7 @@ func (p *Provider) doOTPRequest(ctx context.Context, endpoint string, body io.Re
 
 	resp, err := p.config.HTTPClient.Do(httpReq)
 	if err != nil {
-		return nil, 0, fmt.Errorf("%w: %w", gosms.ErrSendFailed, err)
+		return nil, 0, fmt.Errorf("%w: %w", gosms.ErrSendFailed, redactQuery(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -468,13 +482,13 @@ func (p *Provider) VerifyOTP(ctx context.Context, phone, otp string) (*gosms.Ver
 	endpoint := p.config.BaseURL + otpVerifyPath + "?" + q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
 	if err != nil {
-		return nil, err
+		return nil, redactQuery(err)
 	}
 	req.Header.Set("authkey", p.config.AuthKey)
 
 	resp, err := p.config.HTTPClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", gosms.ErrSendFailed, err)
+		return nil, fmt.Errorf("%w: %w", gosms.ErrSendFailed, redactQuery(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -544,13 +558,13 @@ func (p *Provider) ResendOTP(ctx context.Context, phone, channel string) error {
 	endpoint := p.config.BaseURL + otpResendPath + "?" + q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
 	if err != nil {
-		return err
+		return redactQuery(err)
 	}
 	req.Header.Set("authkey", p.config.AuthKey)
 
 	resp, err := p.config.HTTPClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: %w", gosms.ErrSendFailed, err)
+		return fmt.Errorf("%w: %w", gosms.ErrSendFailed, redactQuery(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
